@@ -104,20 +104,38 @@ def verificar_tabelas():
             # Inserir dados de teste se necessário
             cursor.execute("SELECT COUNT(*) FROM funcionarios")
             if cursor.fetchone()[0] == 0:
-                cursor.execute("""
-                    INSERT INTO funcionarios (nome, caminhao, senha, funcao_id) VALUES
-                    ('Motorista Teste', 'Caminhão 01', ?, 2)
-                """, (generate_password_hash('123'),))
+                # Inserir múltiplos caminhões para teste
+                caminhoes_teste = [
+                    ('Motorista 01', 'Caminhão 01', '123', 2),
+                    ('Motorista 02', 'Caminhão 02', '123', 2),
+                    ('Motorista 03', 'Caminhão 03', '123', 2),
+                    ('Motorista 04', 'Caminhão 04', '123', 2),
+                    ('Motorista 05', 'Caminhão 05', '123', 2)
+                ]
                 
+                for nome, caminhao, senha, funcao_id in caminhoes_teste:
+                    cursor.execute("""
+                        INSERT INTO funcionarios (nome, caminhao, senha, funcao_id) VALUES
+                        (?, ?, ?, ?)
+                    """, (nome, caminhao, generate_password_hash(senha), funcao_id))
+                
+                # Inserir dados de carregamento de teste
                 cursor.execute("""
                     INSERT INTO carregamentos (prefixo, cliente, caminhao) VALUES
-                    ('TESTE123', 'Cliente Teste', 'Caminhão 01')
+                    ('TESTE123', 'Cliente Teste', 'Caminhão 01'),
+                    ('SDF5566', 'Cliente SDF', 'Caminhão 01'),
+                    ('AAAJ', 'Cliente AAAJ', 'Caminhão 02')
                 """)
                 
+                # Inserir tags de teste
                 cursor.execute("""
                     INSERT INTO tags (uid, prefixo, tipo, caminhao) VALUES
                     ('12345678', 'TESTE123', 'saida', 'Caminhão 01'),
-                    ('87654321', 'TESTE123', 'retorno', 'Caminhão 01')
+                    ('87654321', 'TESTE123', 'retorno', 'Caminhão 01'),
+                    ('11111111', 'SDF5566', 'saida', 'Caminhão 01'),
+                    ('22222222', 'SDF5566', 'retorno', 'Caminhão 01'),
+                    ('33333333', 'AAAJ', 'saida', 'Caminhão 02'),
+                    ('44444444', 'AAAJ', 'retorno', 'Caminhão 02')
                 """)
             
             conn.commit()
@@ -150,20 +168,39 @@ def login_motorista():
 def api_caminhoes_publicos():
     """API para obter caminhões públicos"""
     try:
+        print("[API] Iniciando busca por caminhões...")
         conn = conectar_banco()
         if not conn:
+            print("[API] Erro: Não foi possível conectar ao banco")
             return jsonify({"erro": "Erro de conexão com banco"}), 500
         
         cursor = conn.cursor()
+        
+        # Verificar se a tabela funcionarios existe
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='funcionarios'")
+        if not cursor.fetchone():
+            print("[API] Erro: Tabela funcionarios não existe")
+            return jsonify({"erro": "Tabela não encontrada"}), 500
+        
+        # Buscar caminhões
         cursor.execute("SELECT id, caminhao FROM funcionarios WHERE funcao_id = 2 ORDER BY caminhao")
         caminhoes = cursor.fetchall()
         
-        return jsonify({
+        print(f"[API] Encontrados {len(caminhoes)} caminhões")
+        for caminhao in caminhoes:
+            print(f"[API] - ID: {caminhao[0]}, Nome: {caminhao[1]}")
+        
+        resultado = {
             "caminhoes": [{"id": c[0], "caminhao": c[1]} for c in caminhoes]
-        })
+        }
+        
+        print(f"[API] Retornando: {resultado}")
+        return jsonify(resultado)
         
     except Exception as e:
         print(f"[API] Erro ao obter caminhões: {e}")
+        import traceback
+        traceback.print_exc()
         return jsonify({"erro": "Erro interno"}), 500
     finally:
         if conn:
